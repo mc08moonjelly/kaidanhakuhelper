@@ -516,7 +516,7 @@
 
     clearKeywordErrors(kwFields);
     let hasInvalidKeyword = false;
-    let hasDuplicateKeyword = false;
+    let foundDuplicate = false;
     const parsedKeywords = [];
     const seenEntries = [];
 
@@ -528,7 +528,7 @@
       if (hasDuplicateKeyword(raw, aliases, seenEntries)) {
         setKeywordFieldError(field, '同じキーワードは重複して設定できません');
         hasInvalidKeyword = true;
-        hasDuplicateKeyword = true;
+        foundDuplicate = true;
         continue;
       }
 
@@ -550,7 +550,7 @@
 
     if (hasInvalidKeyword) {
       message(
-        hasDuplicateKeyword
+        foundDuplicate
           ? '重複しているキーワードがあります。'
           : '文章内に見つからないキーワードがあります。',
         'error'
@@ -592,7 +592,7 @@
   function saveKeywordModal() {
     clearKeywordErrors(kwModalFields);
     let hasInvalidKeyword = false;
-    let hasDuplicateKeyword = false;
+    let foundDuplicate = false;
     const nextKeywords = [];
     const seenEntries = [];
 
@@ -604,7 +604,7 @@
       if (hasDuplicateKeyword(raw, aliases, seenEntries)) {
         setKeywordFieldError(field, '同じキーワードは重複して設定できません');
         hasInvalidKeyword = true;
-        hasDuplicateKeyword = true;
+        foundDuplicate = true;
         continue;
       }
 
@@ -616,246 +616,4 @@
       }
 
       const existsInText = aliases.some((alias) => currentText.includes(alias));
-      if (!existsInText) {
-        setKeywordFieldError(field, 'このキーワードは文章にありません');
-        hasInvalidKeyword = true;
-      } else {
-        seenEntries.push({ raw, aliases });
-        nextKeywords.push({
-          raw,
-          aliases,
-          matchedBefore: null,
-          matchedAlias: null,
-          replacedWith: null
-        });
-      }
-    }
-
-    if (hasInvalidKeyword) {
-      message(
-        hasDuplicateKeyword
-          ? '重複しているキーワードがあります。'
-          : '文章内に見つからないキーワードがあります。',
-        'error'
-      );
-      return;
-    }
-
-    keywords = nextKeywords;
-    for (let i = 0; i < 10; i += 1) {
-      kwFields[i].input.value = keywords[i] ? keywords[i].raw : '';
-    }
-    kwModal.hidden = true;
-    renderKeywords();
-    message('キーワードを更新しました。', 'success');
-  }
-
-  function findAllIndices(text, searchStr) {
-    const indices = [];
-    let pos = 0;
-    while (pos <= text.length - searchStr.length) {
-      const idx = text.indexOf(searchStr, pos);
-      if (idx === -1) break;
-      indices.push(idx);
-      pos = idx + searchStr.length;
-    }
-    return indices;
-  }
-
-  function isOverlapping(start, end) {
-    return lockedSegments.some((seg) => Math.max(start, seg.start) < Math.min(end, seg.end));
-  }
-
-  function replaceText() {
-    const oldText = before.value;
-    const newText = after.value;
-
-    if (oldText === ' ' || newText === ' ') {
-      before.value = '';
-      after.value = '';
-      setReplaceError(false);
-      message('改変をキャンセルしました。次の改変前の文字を入力してください。');
-      before.focus();
-      return;
-    }
-
-    if (oldText === '' || newText === '') {
-      setReplaceError(true);
-      message('');
-      before.focus();
-      return;
-    }
-
-    const indices = findAllIndices(currentText, oldText);
-    if (indices.length === 0) {
-      setReplaceError(true);
-      message('');
-      before.focus();
-      return;
-    }
-
-    const hasOverlap = indices.some((idx) => isOverlapping(idx, idx + oldText.length));
-    if (hasOverlap) {
-      setReplaceError(true);
-      message('');
-      before.focus();
-      return;
-    }
-
-    saveSnapshot(oldText, newText);
-
-    let nextText = '';
-    let lastPos = 0;
-    let delta = 0;
-    const nextLocked = [];
-    const sortedLocked = [...lockedSegments].sort((a, b) => a.start - b.start);
-    let lockedIdx = 0;
-
-    for (const idx of indices) {
-      while (lockedIdx < sortedLocked.length && sortedLocked[lockedIdx].end <= idx) {
-        nextLocked.push({
-          start: sortedLocked[lockedIdx].start + delta,
-          end: sortedLocked[lockedIdx].end + delta
-        });
-        lockedIdx += 1;
-      }
-
-      nextText += currentText.slice(lastPos, idx) + newText;
-      const newStart = idx + delta;
-      nextLocked.push({ start: newStart, end: newStart + newText.length });
-
-      delta += newText.length - oldText.length;
-      lastPos = idx + oldText.length;
-    }
-
-    nextText += currentText.slice(lastPos);
-    while (lockedIdx < sortedLocked.length) {
-      nextLocked.push({
-        start: sortedLocked[lockedIdx].start + delta,
-        end: sortedLocked[lockedIdx].end + delta
-      });
-      lockedIdx += 1;
-    }
-
-    currentText = nextText;
-    lockedSegments = nextLocked;
-
-    replacementHistory.unshift({ before: oldText, after: newText });
-    for (const kw of keywords) {
-      const matchedAlias = findMatchingAlias(kw.aliases, oldText);
-      if (matchedAlias !== null) {
-        kw.matchedBefore = oldText;
-        kw.matchedAlias = matchedAlias;
-        kw.replacedWith = newText;
-      }
-    }
-
-    setReplaceError(false);
-    renderText();
-    renderKeywords();
-    renderHistory();
-    before.value = '';
-    after.value = '';
-    message('改変しました。続けて次の文字を入力できます。', 'success');
-    before.focus();
-  }
-
-  function performReset() {
-    currentText = '';
-    replacementHistory = [];
-    keywords = [];
-    lockedSegments = [];
-    undoStack = [];
-    initialText.value = '';
-    clearKeywordErrors(kwFields);
-    clearKeywordErrors(kwModalFields);
-    for (const field of kwFields) field.input.value = '';
-    for (const field of kwModalFields) field.input.value = '';
-    before.value = '';
-    after.value = '';
-    workSection.dataset.editing = 'false';
-    setReplaceError(false);
-    updateUndoButton();
-    resetModal.hidden = true;
-    editModal.hidden = true;
-    kwModal.hidden = true;
-    initialSection.hidden = false;
-    workSection.hidden = true;
-    helpNote.hidden = true;
-    message('最初から入力できます。');
-    initialText.focus();
-  }
-
-  function performEdit() {
-    initialText.value = currentText;
-    workSection.dataset.editing = 'true';
-    editModal.hidden = true;
-    initialSection.hidden = false;
-    workSection.hidden = true;
-    helpNote.hidden = true;
-    setReplaceError(false);
-    clearKeywordErrors(kwFields);
-    message('文章を編集して、もう一度「文章を確定」を押してください。');
-    initialText.focus();
-  }
-
-  document.getElementById('confirmText').addEventListener('click', confirmInitialText);
-  document.getElementById('replace').addEventListener('click', replaceText);
-  undoBtn.addEventListener('click', undoLastReplace);
-
-  document.getElementById('editKeywords').addEventListener('click', openKeywordModal);
-  document.getElementById('saveKwEdit').addEventListener('click', saveKeywordModal);
-  document.getElementById('cancelKwEdit').addEventListener('click', () => {
-    kwModal.hidden = true;
-  });
-  kwModal.addEventListener('click', (event) => {
-    if (event.target === kwModal) {
-      kwModal.hidden = true;
-    }
-  });
-
-  document.getElementById('copy').addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(currentText);
-      showCopyToast();
-      message('文章がコピーされました。', 'success');
-    } catch {
-      message('このブラウザでは自動コピーできませんでした。文章を長押ししてコピーしてください。');
-    }
-  });
-
-  document.getElementById('editText').addEventListener('click', () => {
-    editModal.hidden = false;
-  });
-  document.getElementById('confirmEdit').addEventListener('click', performEdit);
-  document.getElementById('cancelEdit').addEventListener('click', () => {
-    editModal.hidden = true;
-  });
-  editModal.addEventListener('click', (event) => {
-    if (event.target === editModal) {
-      editModal.hidden = true;
-    }
-  });
-
-  document.getElementById('reset').addEventListener('click', () => {
-    resetModal.hidden = false;
-  });
-  document.getElementById('confirmReset').addEventListener('click', performReset);
-  document.getElementById('cancelReset').addEventListener('click', () => {
-    resetModal.hidden = true;
-  });
-  resetModal.addEventListener('click', (event) => {
-    if (event.target === resetModal) {
-      resetModal.hidden = true;
-    }
-  });
-
-  for (const input of [before, after]) {
-    input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') replaceText();
-    });
-  }
-})();
-</script>
-</body>
-</html>
+      if (!existsInText
