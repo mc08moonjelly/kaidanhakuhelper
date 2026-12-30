@@ -1,0 +1,861 @@
+<!-- Webサイトを覚えたばかりの者が作りました。あまり良い物ではないですが、温かい目で見てください -->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Kaidanhaku</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 14px; background: Canvas; color: CanvasText; }
+  main { max-width: 760px; margin: 0 auto; transition: max-width 0.2s ease; }
+  body.pc-layout main { max-width: 1200px; }
+
+  .app-header {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 12px; margin-bottom: 18px; flex-wrap: wrap;
+  }
+  .app-header-text h1 { font-size: 1.55rem; margin: 0 0 6px; }
+  .lead, .note { color: GrayText; }
+  .lead { margin: 0; }
+
+  label { display: block; font-weight: 650; margin: 16px 0 7px; }
+  .section-header {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; margin: 16px 0 7px;
+  }
+  .section-header label { margin: 0; }
+  textarea, input {
+    width: 100%; padding: 12px; border: 1px solid GrayText; border-radius: 9px;
+    background: Field; color: FieldText; font: inherit;
+  }
+  textarea { min-height: 190px; resize: vertical; line-height: 1.55; }
+  input { min-height: 45px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+  .kw-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-top: 6px; align-items: end; }
+  .kw-wrapper { display: flex; flex-direction: column; }
+  .kw-error { color: #dc2626; font-size: 0.82rem; font-weight: 700; margin: 0 0 4px; overflow-wrap: anywhere; }
+  .kw-grid input { min-height: 40px; padding: 8px 10px; font-size: 0.95rem; }
+  .kw-grid input.input-error { border-color: #dc2626; box-shadow: 0 0 0 1px #dc2626; }
+  button {
+    border: 0; border-radius: 9px; padding: 12px 16px; font: inherit;
+    font-weight: 650; cursor: pointer; background: #2563eb; color: #ffffff;
+  }
+  button.secondary { background: ButtonFace; color: ButtonText; border: 1px solid GrayText; }
+  button.small { padding: 6px 12px; font-size: 0.88rem; }
+  button.gray { background: #6b7280; color: #ffffff; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  #status { min-height: 1.5em; margin: 13px 0 0; font-weight: 650; }
+  #status.error { color: #dc2626; }
+  #status.success { color: #16a34a; }
+  #replaceError { color: #dc2626; font-weight: 700; margin: 0 0 4px; font-size: 0.95rem; }
+  .note { font-size: .9rem; line-height: 1.5; margin-top: 10px; }
+
+  .work-layout { display: block; }
+  .work-left label:first-child,
+  .work-right .row label:first-child { margin-top: 0; }
+  body.pc-layout .work-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+    gap: 24px;
+    align-items: start;
+  }
+  body.pc-layout .work-left {
+    position: sticky;
+    top: 16px;
+  }
+  body.pc-layout .text-display {
+    min-height: 360px;
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+  }
+  body.pc-layout .work-right .row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .text-display {
+    min-height: 100px; padding: 14px; border: 1px solid GrayText;
+    border-radius: 9px; background: color-mix(in srgb, CanvasText 4%, Canvas);
+    white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65;
+  }
+  .list-box { border: 1px solid GrayText; border-radius: 9px; overflow: hidden; }
+  .list-item {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center; gap: 10px; padding: 11px 13px;
+    border-bottom: 1px solid color-mix(in srgb, GrayText 35%, transparent);
+  }
+  .list-item:last-child { border-bottom: 0; }
+  .list-value { overflow-wrap: anywhere; white-space: pre-wrap; }
+  .kw-highlight { color: #2563eb; font-weight: 700; }
+  .arrow { color: GrayText; font-weight: 700; }
+  .empty-box { padding: 14px; color: GrayText; }
+  .unmodified { color: GrayText; font-style: italic; }
+
+  .toast {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-16px);
+    background: #16a34a;
+    color: #ffffff;
+    padding: 11px 20px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 0.95rem;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease, transform 0.22s ease;
+    z-index: 2000;
+    white-space: nowrap;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5);
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px; z-index: 1000;
+  }
+  .modal {
+    width: 100%; max-width: 360px; background: Canvas; color: CanvasText;
+    border: 1px solid GrayText; border-radius: 12px; padding: 20px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+  }
+  .modal-wide { max-width: 640px; max-height: 85vh; overflow-y: auto; }
+  .modal-title { margin: 0 0 8px; font-size: 1.1rem; font-weight: 700; }
+  .modal-text { margin: 0 0 18px; color: GrayText; font-size: 0.95rem; line-height: 1.5; }
+  .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 540px) {
+    .row, .kw-grid { grid-template-columns: 1fr; gap: 8px; }
+    .list-item { gap: 7px; }
+  }
+</style>
+</head>
+<body>
+<div id="copyToast" class="toast" role="alert" aria-live="assertive">✓ 文章がコピーされました</div>
+
+<main>
+  <header class="app-header">
+    <div class="app-header-text">
+      <h1>Kaidanhaku</h1>
+      <p class="lead">文章とキーワードを入力し、指定した文字列を順番に置き換えます。</p>
+    </div>
+    <button id="toggleLayout" class="secondary small" type="button">PC表示にする</button>
+  </header>
+
+  <section id="initialSection">
+    <label for="initialText">① 変換する文章を入力</label>
+    <textarea id="initialText" placeholder="ここに長文を入力してください" autocomplete="off" spellcheck="false"></textarea>
+
+    <label>② 監視するキーワード（最大10個・任意）</label>
+    <p class="note" style="margin: 0 0 8px;">「子どもまたは子供」のように <strong>または</strong> で区切ると複数表記に対応します。</p>
+    <div id="keywordInputs" class="kw-grid"></div>
+
+    <div class="actions">
+      <button id="confirmText" type="button">文章を確定</button>
+    </div>
+  </section>
+
+  <section id="workSection" hidden data-editing="false">
+    <div class="work-layout">
+      <div class="work-left">
+        <label>変換中の文章</label>
+        <div id="textDisplay" class="text-display" role="region" aria-label="変換中の文章"></div>
+      </div>
+
+      <div class="work-right">
+        <div class="row">
+          <div>
+            <div id="replaceError" hidden>改変できません</div>
+            <label for="before" style="margin-top: 12px;">③ 改変前の文字</label>
+            <input id="before" type="text" placeholder="置き換えたい文字" autocomplete="off" spellcheck="false">
+          </div>
+          <div>
+            <label for="after" style="margin-top: 12px;">④ 改変後の文字</label>
+            <input id="after" type="text" placeholder="置き換え後の文字" autocomplete="off" spellcheck="false">
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="replace" type="button">改変する</button>
+          <button id="undo" class="secondary" type="button" disabled>1つ前に戻す</button>
+          <button id="copy" class="secondary" type="button">文章をコピー</button>
+          <button id="editText" class="secondary" type="button">最初の文章を編集</button>
+          <button id="reset" class="secondary" type="button">最初からやり直す</button>
+        </div>
+
+        <div class="section-header">
+          <label>キーワード一覧</label>
+          <button id="editKeywords" class="secondary small" type="button">キーワードを編集</button>
+        </div>
+        <div id="keywordList" class="list-box" aria-live="polite">
+          <div class="empty-box">登録されたキーワードはありません。</div>
+        </div>
+
+        <label>置換履歴（新しい順）</label>
+        <div id="history" class="list-box" aria-live="polite">
+          <div class="empty-box">まだ置換履歴はありません。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <p id="status" role="status" aria-live="polite"></p>
+  <p class="note" id="helpNote" hidden>誤字のまま改変してしまった場合は「1つ前に戻す」を押すと、直前の状態に戻りテキストボックスにも文字が復元されます。入力を取り消したい場合は、改変前または改変後の欄に半角スペースを1文字だけ入力して「改変する」を押してください。</p>
+</main>
+
+<div id="resetModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="resetModalTitle" hidden>
+  <div class="modal">
+    <h2 id="resetModalTitle" class="modal-title">最初からやり直しますか？</h2>
+    <p class="modal-text">現在の文章・キーワード・履歴はすべて消去されます。</p>
+    <div class="modal-actions">
+      <button id="confirmReset" class="gray" type="button">やり直す</button>
+      <button id="cancelReset" type="button">やり直さない</button>
+    </div>
+  </div>
+</div>
+
+<div id="editModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editModalTitle" hidden>
+  <div class="modal">
+    <h2 id="editModalTitle" class="modal-title">最初の文章を編集しますか？</h2>
+    <p class="modal-text">現在の文章を編集画面に戻して修正できます。</p>
+    <div class="modal-actions">
+      <button id="confirmEdit" class="gray" type="button">編集する</button>
+      <button id="cancelEdit" type="button">編集しない</button>
+    </div>
+  </div>
+</div>
+
+<div id="kwModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="kwModalTitle" hidden>
+  <div class="modal modal-wide">
+    <h2 id="kwModalTitle" class="modal-title">キーワードを編集</h2>
+    <p class="modal-text" style="margin-bottom: 10px;">「子どもまたは子供」のように <strong>または</strong> で区切ると複数表記に対応します。</p>
+    <div id="kwModalInputs" class="kw-grid"></div>
+    <div class="modal-actions">
+      <button id="cancelKwEdit" class="gray" type="button">キャンセル</button>
+      <button id="saveKwEdit" type="button">保存する</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const initialSection = document.getElementById('initialSection');
+  const workSection = document.getElementById('workSection');
+  const initialText = document.getElementById('initialText');
+  const keywordInputsContainer = document.getElementById('keywordInputs');
+  const kwModalInputsContainer = document.getElementById('kwModalInputs');
+  const display = document.getElementById('textDisplay');
+  const before = document.getElementById('before');
+  const after = document.getElementById('after');
+  const undoBtn = document.getElementById('undo');
+  const toggleLayoutBtn = document.getElementById('toggleLayout');
+  const copyToast = document.getElementById('copyToast');
+  const replaceError = document.getElementById('replaceError');
+  const status = document.getElementById('status');
+  const helpNote = document.getElementById('helpNote');
+  const keywordListBox = document.getElementById('keywordList');
+  const historyBox = document.getElementById('history');
+  const resetModal = document.getElementById('resetModal');
+  const editModal = document.getElementById('editModal');
+  const kwModal = document.getElementById('kwModal');
+
+  let currentText = '';
+  let replacementHistory = [];
+  let keywords = [];
+  let lockedSegments = [];
+  let undoStack = [];
+  let toastTimer = null;
+
+  function showCopyToast() {
+    copyToast.classList.add('show');
+    if (toastTimer !== null) {
+      clearTimeout(toastTimer);
+    }
+    toastTimer = setTimeout(() => {
+      copyToast.classList.remove('show');
+      toastTimer = null;
+    }, 2500);
+  }
+
+  toggleLayoutBtn.addEventListener('click', () => {
+    const isPc = document.body.classList.toggle('pc-layout');
+    toggleLayoutBtn.textContent = isPc ? 'スマホ表示にする' : 'PC表示にする';
+  });
+
+  function createKeywordFields(container) {
+    const fields = [];
+    for (let i = 1; i <= 10; i += 1) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'kw-wrapper';
+
+      const errorEl = document.createElement('div');
+      errorEl.className = 'kw-error';
+      errorEl.textContent = 'このキーワードは文章にありません';
+      errorEl.hidden = true;
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.placeholder = `キーワード ${i}（例：水 / 子どもまたは子供）`;
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+
+      input.addEventListener('input', () => {
+        errorEl.hidden = true;
+        input.classList.remove('input-error');
+      });
+
+      wrapper.append(errorEl, input);
+      container.appendChild(wrapper);
+      fields.push({ input, errorEl });
+    }
+    return fields;
+  }
+
+  const kwFields = createKeywordFields(keywordInputsContainer);
+  const kwModalFields = createKeywordFields(kwModalInputsContainer);
+
+  function setKeywordFieldError(field, text) {
+    field.errorEl.textContent = text;
+    field.errorEl.hidden = false;
+    field.input.classList.add('input-error');
+  }
+
+  function hasDuplicateKeyword(raw, aliases, seenEntries) {
+    const normalizedRaw = raw.trim();
+    for (const entry of seenEntries) {
+      if (entry.raw === normalizedRaw) return true;
+      const overlap = aliases.some((a) => entry.aliases.includes(a));
+      if (overlap) return true;
+    }
+    return false;
+  }
+
+  function clearKeywordErrors(fields = kwFields) {
+    for (const field of fields) {
+      field.errorEl.hidden = true;
+      field.input.classList.remove('input-error');
+    }
+  }
+
+  function updateUndoButton() {
+    undoBtn.disabled = undoStack.length === 0;
+  }
+
+  function saveSnapshot(beforeText, afterText) {
+    undoStack.push({
+      currentText,
+      replacementHistory: replacementHistory.map((item) => ({ ...item })),
+      keywords: keywords.map((kw) => ({ ...kw, aliases: [...kw.aliases] })),
+      lockedSegments: lockedSegments.map((seg) => ({ ...seg })),
+      beforeText,
+      afterText
+    });
+    updateUndoButton();
+  }
+
+  function undoLastReplace() {
+    if (undoStack.length === 0) return;
+    const prev = undoStack.pop();
+    currentText = prev.currentText;
+    replacementHistory = prev.replacementHistory;
+    keywords = prev.keywords;
+    lockedSegments = prev.lockedSegments;
+    before.value = prev.beforeText;
+    after.value = prev.afterText;
+    setReplaceError(false);
+    renderText();
+    renderKeywords();
+    renderHistory();
+    updateUndoButton();
+    message('直前の改変を取り消しました。テキストボックスに文字を復元しています。', 'success');
+    before.focus();
+  }
+
+  function message(text, type = '') {
+    status.textContent = text;
+    status.className = type;
+  }
+
+  function setReplaceError(show) {
+    replaceError.hidden = !show;
+  }
+
+  function renderText() {
+    display.textContent = currentText;
+  }
+
+  function parseAliases(raw) {
+    const normalized = raw.replaceAll('、', 'または').replaceAll(',', 'または');
+    return normalized
+      .split('または')
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0);
+  }
+
+  function appendHighlightedText(container, fullText, highlightText) {
+    if (!highlightText || !fullText.includes(highlightText)) {
+      container.textContent = fullText;
+      return;
+    }
+
+    let pos = 0;
+    while (pos < fullText.length) {
+      const idx = fullText.indexOf(highlightText, pos);
+      if (idx === -1) {
+        container.appendChild(document.createTextNode(fullText.slice(pos)));
+        break;
+      }
+      if (idx > pos) {
+        container.appendChild(document.createTextNode(fullText.slice(pos, idx)));
+      }
+      const span = document.createElement('span');
+      span.className = 'kw-highlight';
+      span.textContent = highlightText;
+      container.appendChild(span);
+      pos = idx + highlightText.length;
+    }
+  }
+
+  function renderKeywords() {
+    keywordListBox.replaceChildren();
+    if (keywords.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-box';
+      empty.textContent = '登録されたキーワードはありません。';
+      keywordListBox.appendChild(empty);
+      return;
+    }
+
+    for (const kw of keywords) {
+      const row = document.createElement('div');
+      row.className = 'list-item';
+
+      const keyName = document.createElement('span');
+      keyName.className = 'list-value';
+      if (kw.replacedWith !== null && kw.matchedBefore && kw.matchedAlias && kw.matchedBefore !== kw.matchedAlias) {
+        appendHighlightedText(keyName, kw.matchedBefore, kw.matchedAlias);
+      } else {
+        keyName.textContent = kw.raw;
+      }
+
+      const arrow = document.createElement('span');
+      arrow.className = 'arrow';
+      arrow.textContent = '→';
+
+      const result = document.createElement('span');
+      result.className = 'list-value';
+      if (kw.replacedWith === null) {
+        result.classList.add('unmodified');
+        result.textContent = '(改変されていない)';
+      } else {
+        result.textContent = kw.replacedWith === '' ? '（削除）' : kw.replacedWith;
+      }
+
+      row.append(keyName, arrow, result);
+      keywordListBox.appendChild(row);
+    }
+  }
+
+  function renderHistory() {
+    historyBox.replaceChildren();
+    if (replacementHistory.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-box';
+      empty.textContent = 'まだ置換履歴はありません。';
+      historyBox.appendChild(empty);
+      return;
+    }
+
+    for (const item of replacementHistory) {
+      const row = document.createElement('div');
+      row.className = 'list-item';
+
+      const oldValue = document.createElement('span');
+      oldValue.className = 'list-value';
+      oldValue.textContent = item.before;
+
+      const arrow = document.createElement('span');
+      arrow.className = 'arrow';
+      arrow.textContent = '→';
+
+      const newValue = document.createElement('span');
+      newValue.className = 'list-value';
+      newValue.textContent = item.after === '' ? '（削除）' : item.after;
+
+      row.append(oldValue, arrow, newValue);
+      historyBox.appendChild(row);
+    }
+  }
+
+  function findMatchingAlias(aliases, targetText) {
+    for (const alias of aliases) {
+      if (alias === targetText) return alias;
+    }
+    for (const alias of aliases) {
+      if (targetText.includes(alias)) return alias;
+    }
+    return null;
+  }
+
+  function confirmInitialText() {
+    const textValue = initialText.value;
+    if (textValue === '') {
+      message('文章を入力してください。', 'error');
+      initialText.focus();
+      return;
+    }
+
+    clearKeywordErrors(kwFields);
+    let hasInvalidKeyword = false;
+    let hasDuplicateKeyword = false;
+    const parsedKeywords = [];
+    const seenEntries = [];
+
+    for (const field of kwFields) {
+      const raw = field.input.value.trim();
+      if (raw === '') continue;
+
+      const aliases = parseAliases(raw);
+      if (hasDuplicateKeyword(raw, aliases, seenEntries)) {
+        setKeywordFieldError(field, '同じキーワードは重複して設定できません');
+        hasInvalidKeyword = true;
+        hasDuplicateKeyword = true;
+        continue;
+      }
+
+      const existsInText = aliases.some((alias) => textValue.includes(alias));
+      if (!existsInText) {
+        setKeywordFieldError(field, 'このキーワードは文章にありません');
+        hasInvalidKeyword = true;
+      } else {
+        seenEntries.push({ raw, aliases });
+        parsedKeywords.push({
+          raw,
+          aliases,
+          matchedBefore: null,
+          matchedAlias: null,
+          replacedWith: null
+        });
+      }
+    }
+
+    if (hasInvalidKeyword) {
+      message(
+        hasDuplicateKeyword
+          ? '重複しているキーワードがあります。'
+          : '文章内に見つからないキーワードがあります。',
+        'error'
+      );
+      return;
+    }
+
+    const isEditing = workSection.dataset.editing === 'true';
+    currentText = textValue;
+    keywords = parsedKeywords;
+
+    if (!isEditing) {
+      replacementHistory = [];
+      lockedSegments = [];
+      undoStack = [];
+    }
+
+    workSection.dataset.editing = 'false';
+    setReplaceError(false);
+    renderText();
+    renderKeywords();
+    renderHistory();
+    updateUndoButton();
+    initialSection.hidden = true;
+    workSection.hidden = false;
+    helpNote.hidden = false;
+    message('文章を確定しました。改変する文字を入力してください。', 'success');
+    before.focus();
+  }
+
+  function openKeywordModal() {
+    clearKeywordErrors(kwModalFields);
+    for (let i = 0; i < 10; i += 1) {
+      kwModalFields[i].input.value = keywords[i] ? keywords[i].raw : '';
+    }
+    kwModal.hidden = false;
+  }
+
+  function saveKeywordModal() {
+    clearKeywordErrors(kwModalFields);
+    let hasInvalidKeyword = false;
+    let hasDuplicateKeyword = false;
+    const nextKeywords = [];
+    const seenEntries = [];
+
+    for (const field of kwModalFields) {
+      const raw = field.input.value.trim();
+      if (raw === '') continue;
+
+      const aliases = parseAliases(raw);
+      if (hasDuplicateKeyword(raw, aliases, seenEntries)) {
+        setKeywordFieldError(field, '同じキーワードは重複して設定できません');
+        hasInvalidKeyword = true;
+        hasDuplicateKeyword = true;
+        continue;
+      }
+
+      const existing = keywords.find((kw) => kw.raw === raw);
+      if (existing && existing.replacedWith !== null) {
+        seenEntries.push({ raw, aliases });
+        nextKeywords.push({ ...existing, aliases });
+        continue;
+      }
+
+      const existsInText = aliases.some((alias) => currentText.includes(alias));
+      if (!existsInText) {
+        setKeywordFieldError(field, 'このキーワードは文章にありません');
+        hasInvalidKeyword = true;
+      } else {
+        seenEntries.push({ raw, aliases });
+        nextKeywords.push({
+          raw,
+          aliases,
+          matchedBefore: null,
+          matchedAlias: null,
+          replacedWith: null
+        });
+      }
+    }
+
+    if (hasInvalidKeyword) {
+      message(
+        hasDuplicateKeyword
+          ? '重複しているキーワードがあります。'
+          : '文章内に見つからないキーワードがあります。',
+        'error'
+      );
+      return;
+    }
+
+    keywords = nextKeywords;
+    for (let i = 0; i < 10; i += 1) {
+      kwFields[i].input.value = keywords[i] ? keywords[i].raw : '';
+    }
+    kwModal.hidden = true;
+    renderKeywords();
+    message('キーワードを更新しました。', 'success');
+  }
+
+  function findAllIndices(text, searchStr) {
+    const indices = [];
+    let pos = 0;
+    while (pos <= text.length - searchStr.length) {
+      const idx = text.indexOf(searchStr, pos);
+      if (idx === -1) break;
+      indices.push(idx);
+      pos = idx + searchStr.length;
+    }
+    return indices;
+  }
+
+  function isOverlapping(start, end) {
+    return lockedSegments.some((seg) => Math.max(start, seg.start) < Math.min(end, seg.end));
+  }
+
+  function replaceText() {
+    const oldText = before.value;
+    const newText = after.value;
+
+    if (oldText === ' ' || newText === ' ') {
+      before.value = '';
+      after.value = '';
+      setReplaceError(false);
+      message('改変をキャンセルしました。次の改変前の文字を入力してください。');
+      before.focus();
+      return;
+    }
+
+    if (oldText === '' || newText === '') {
+      setReplaceError(true);
+      message('');
+      before.focus();
+      return;
+    }
+
+    const indices = findAllIndices(currentText, oldText);
+    if (indices.length === 0) {
+      setReplaceError(true);
+      message('');
+      before.focus();
+      return;
+    }
+
+    const hasOverlap = indices.some((idx) => isOverlapping(idx, idx + oldText.length));
+    if (hasOverlap) {
+      setReplaceError(true);
+      message('');
+      before.focus();
+      return;
+    }
+
+    saveSnapshot(oldText, newText);
+
+    let nextText = '';
+    let lastPos = 0;
+    let delta = 0;
+    const nextLocked = [];
+    const sortedLocked = [...lockedSegments].sort((a, b) => a.start - b.start);
+    let lockedIdx = 0;
+
+    for (const idx of indices) {
+      while (lockedIdx < sortedLocked.length && sortedLocked[lockedIdx].end <= idx) {
+        nextLocked.push({
+          start: sortedLocked[lockedIdx].start + delta,
+          end: sortedLocked[lockedIdx].end + delta
+        });
+        lockedIdx += 1;
+      }
+
+      nextText += currentText.slice(lastPos, idx) + newText;
+      const newStart = idx + delta;
+      nextLocked.push({ start: newStart, end: newStart + newText.length });
+
+      delta += newText.length - oldText.length;
+      lastPos = idx + oldText.length;
+    }
+
+    nextText += currentText.slice(lastPos);
+    while (lockedIdx < sortedLocked.length) {
+      nextLocked.push({
+        start: sortedLocked[lockedIdx].start + delta,
+        end: sortedLocked[lockedIdx].end + delta
+      });
+      lockedIdx += 1;
+    }
+
+    currentText = nextText;
+    lockedSegments = nextLocked;
+
+    replacementHistory.unshift({ before: oldText, after: newText });
+    for (const kw of keywords) {
+      const matchedAlias = findMatchingAlias(kw.aliases, oldText);
+      if (matchedAlias !== null) {
+        kw.matchedBefore = oldText;
+        kw.matchedAlias = matchedAlias;
+        kw.replacedWith = newText;
+      }
+    }
+
+    setReplaceError(false);
+    renderText();
+    renderKeywords();
+    renderHistory();
+    before.value = '';
+    after.value = '';
+    message('改変しました。続けて次の文字を入力できます。', 'success');
+    before.focus();
+  }
+
+  function performReset() {
+    currentText = '';
+    replacementHistory = [];
+    keywords = [];
+    lockedSegments = [];
+    undoStack = [];
+    initialText.value = '';
+    clearKeywordErrors(kwFields);
+    clearKeywordErrors(kwModalFields);
+    for (const field of kwFields) field.input.value = '';
+    for (const field of kwModalFields) field.input.value = '';
+    before.value = '';
+    after.value = '';
+    workSection.dataset.editing = 'false';
+    setReplaceError(false);
+    updateUndoButton();
+    resetModal.hidden = true;
+    editModal.hidden = true;
+    kwModal.hidden = true;
+    initialSection.hidden = false;
+    workSection.hidden = true;
+    helpNote.hidden = true;
+    message('最初から入力できます。');
+    initialText.focus();
+  }
+
+  function performEdit() {
+    initialText.value = currentText;
+    workSection.dataset.editing = 'true';
+    editModal.hidden = true;
+    initialSection.hidden = false;
+    workSection.hidden = true;
+    helpNote.hidden = true;
+    setReplaceError(false);
+    clearKeywordErrors(kwFields);
+    message('文章を編集して、もう一度「文章を確定」を押してください。');
+    initialText.focus();
+  }
+
+  document.getElementById('confirmText').addEventListener('click', confirmInitialText);
+  document.getElementById('replace').addEventListener('click', replaceText);
+  undoBtn.addEventListener('click', undoLastReplace);
+
+  document.getElementById('editKeywords').addEventListener('click', openKeywordModal);
+  document.getElementById('saveKwEdit').addEventListener('click', saveKeywordModal);
+  document.getElementById('cancelKwEdit').addEventListener('click', () => {
+    kwModal.hidden = true;
+  });
+  kwModal.addEventListener('click', (event) => {
+    if (event.target === kwModal) {
+      kwModal.hidden = true;
+    }
+  });
+
+  document.getElementById('copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(currentText);
+      showCopyToast();
+      message('文章がコピーされました。', 'success');
+    } catch {
+      message('このブラウザでは自動コピーできませんでした。文章を長押ししてコピーしてください。');
+    }
+  });
+
+  document.getElementById('editText').addEventListener('click', () => {
+    editModal.hidden = false;
+  });
+  document.getElementById('confirmEdit').addEventListener('click', performEdit);
+  document.getElementById('cancelEdit').addEventListener('click', () => {
+    editModal.hidden = true;
+  });
+  editModal.addEventListener('click', (event) => {
+    if (event.target === editModal) {
+      editModal.hidden = true;
+    }
+  });
+
+  document.getElementById('reset').addEventListener('click', () => {
+    resetModal.hidden = false;
+  });
+  document.getElementById('confirmReset').addEventListener('click', performReset);
+  document.getElementById('cancelReset').addEventListener('click', () => {
+    resetModal.hidden = true;
+  });
+  resetModal.addEventListener('click', (event) => {
+    if (event.target === resetModal) {
+      resetModal.hidden = true;
+    }
+  });
+
+  for (const input of [before, after]) {
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') replaceText();
+    });
+  }
+})();
+</script>
+</body>
+</html>
